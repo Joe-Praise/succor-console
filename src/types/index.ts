@@ -422,6 +422,7 @@ export const AUDIT_ACTIONS = [
   "approval.reject",
   "retention.erase",
   "effect.requeue",
+  "delivery.reconcile",
   "audit.repair",
 ] as const;
 export const AUDIT_OUTCOMES = ["allowed", "conflict", "refused"] as const;
@@ -478,7 +479,8 @@ export const SupportTicketSchema = z.object({
 export type SupportTicket = z.infer<typeof SupportTicketSchema>;
 
 // ---------------------------------------------------------------------------
-// Execution control plane (agent-service routes/executions.ts — read-only).
+// Execution control plane (agent-service routes/executions.ts — read-only, plus
+// the one write in routes/delivery-reconcile.ts).
 // Field semantics are documented in agent-service
 // plans/CONSOLE-EXECUTION-API-CONTRACT.md; keep the two in step.
 // ---------------------------------------------------------------------------
@@ -523,7 +525,7 @@ export const RunRowSchema = z.object({
   updatedAt: z.coerce.date(),
   cost: z.object({ costUsd: z.number(), billedUsd: z.number(), records: z.number() }).nullable().optional(),
   delivery: z
-    .object({ status: z.string(), attempt: z.number(), outcomeUnknown: z.boolean(), count: z.number() })
+    .object({ status: z.string(), attempt: z.number(), outcomeUnknown: z.boolean(), count: z.number(), reconciled: z.enum(["applied", "not_applied"]).optional() })
     .nullable()
     .optional(),
 });
@@ -562,6 +564,29 @@ export const EffectSchema = z.object({
 });
 export type Effect = z.infer<typeof EffectSchema>;
 
+/** What a delivery made INSIDE the run observed (agents whose app must confirm storage). */
+const ConfirmedOutcomeSchema = z.object({
+  outcome: z.string(),
+  attempts: z.number().optional(),
+  httpStatus: z.number().nullable().optional(),
+  reason: z.string().optional(),
+  mayHaveApplied: z.boolean().optional(),
+});
+
+/** What the receiving app later said about an uncertain delivery. */
+export const DeliveryReconciliationSchema = z.object({
+  result: z.enum(["applied", "not_applied", "unresolved"]),
+  reason: z.string().nullable(),
+  checkedAt: z.coerce.date(),
+  actor: z.string(),
+});
+export type DeliveryReconciliation = z.infer<typeof DeliveryReconciliationSchema>;
+
+export const ReconcileResponseSchema = z.object({
+  recorded: z.boolean(),
+  reconciliation: DeliveryReconciliationSchema,
+});
+
 export const ExecutionRecordSchema = z.object({
   job: RunRowSchema.omit({ cost: true, delivery: true }).extend({
     nextRunAt: nullableDate,
@@ -572,6 +597,9 @@ export const ExecutionRecordSchema = z.object({
     resultUndecodable: z.boolean().optional(),
     input: z.unknown().optional(),
     inputUndecodable: z.boolean().optional(),
+    // Both keyed by effectKey ("callback:main").
+    delivery: z.record(z.string(), ConfirmedOutcomeSchema).nullable().optional(),
+    deliveryReconciliation: z.record(z.string(), DeliveryReconciliationSchema).nullable().optional(),
   }),
   checkpoints: z.array(CheckpointSchema),
   effects: z.array(EffectSchema),

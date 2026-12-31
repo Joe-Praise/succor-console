@@ -78,7 +78,9 @@ export function SelectFilter({
       <SelectTrigger size="sm" className={cn("min-w-36", value && "border-brand/50", className)} aria-label={label}>
         <SelectValue />
       </SelectTrigger>
-      <SelectContent>
+      {/* Below the trigger, not over it: aligned to the selected item, a filter near the top of
+          the page opened partly off-screen and its first option couldn't be clicked. */}
+      <SelectContent align="start" alignItemWithTrigger={false} className="w-auto">
         <SelectItem value={ANY}>{items[ANY]}</SelectItem>
         {options.map((o) => (
           <SelectItem key={o.value} value={o.value}>
@@ -90,15 +92,15 @@ export function SelectFilter({
   );
 }
 
-/** Segmented time-range control (24h · 7d · 30d · 90d). */
-export function TimeRangeTabs({
+/** Segmented time-range control (24h · 7d · 30d · 90d, and "all" where a page offers it). */
+export function TimeRangeTabs<K extends RangeKey | "all" = RangeKey>({
   value,
   onChange,
-  presets = RANGE_PRESETS.map((p) => p.key),
+  presets = RANGE_PRESETS.map((p) => p.key) as unknown as readonly K[],
 }: {
-  value: RangeKey;
-  onChange: (v: RangeKey) => void;
-  presets?: readonly RangeKey[];
+  value: K;
+  onChange: (v: K) => void;
+  presets?: readonly K[];
 }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const markRef = useRef<HTMLSpanElement>(null);
@@ -106,19 +108,19 @@ export function TimeRangeTabs({
   return (
     <div ref={boxRef} role="radiogroup" aria-label="Time range" className="relative inline-flex h-7 items-center rounded-lg border border-border p-0.5">
       <span ref={markRef} className="tab-pill inset-y-0.5" aria-hidden />
-      {RANGE_PRESETS.filter((p) => presets.includes(p.key)).map((p) => (
+      {presets.map((key) => (
         <button
-          key={p.key}
+          key={key}
           type="button"
           role="radio"
-          aria-checked={value === p.key}
-          onClick={() => onChange(p.key)}
+          aria-checked={value === key}
+          onClick={() => onChange(key)}
           className={cn(
             "relative h-full rounded-[4px] px-2 text-xs font-medium tabular-nums transition-colors",
-            value === p.key ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+            value === key ? "text-foreground" : "text-muted-foreground hover:text-foreground",
           )}
         >
-          {p.label}
+          {key === "all" ? "All" : key}
         </button>
       ))}
     </div>

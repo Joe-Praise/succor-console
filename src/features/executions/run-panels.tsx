@@ -5,12 +5,13 @@ import { DownloadIcon } from "lucide-react";
 
 import { usdPrecise, tokens, duration, dateTime, shortId } from "@/lib/format";
 import { callbackEffects } from "@/features/executions/diagnostics";
+import { confirmedDelivery, unresolvedText } from "@/features/executions/confirmed-delivery";
 import { EffectDetail } from "@/features/executions/event-views";
 import type { ExecutionRecord } from "@/types";
 import { Button } from "@/components/ui/button";
 import { JsonPanel } from "@/components/json-panel";
 import { AnyStatusBadge } from "@/components/ui/status-badge";
-import { Callout } from "@/components/ops/primitives";
+import { Callout, DeliveryBadge } from "@/components/ops/primitives";
 import { DataTable } from "@/components/ops/data-table";
 
 function download(name: string, value: unknown) {
@@ -142,10 +143,42 @@ export function CostPanel({ record, base }: { record: ExecutionRecord; base: str
   );
 }
 
+/** A delivery made inside the run: what the run saw, then what the app said later. */
+function ConfirmedDeliveryDetail({ record }: { record: ExecutionRecord }) {
+  const d = confirmedDelivery(record);
+  if (!d) return null;
+  const r = d.reconciliation;
+  const rows: Array<[string, React.ReactNode]> = [
+    ["Delivery ID", <span key="id" className="font-mono text-xs break-all">{`${record.job.id}:${d.effectKey}`}</span>],
+    ["The run saw", [d.outcome, d.reason?.replace(/_/g, " "), d.httpStatus ? `HTTP ${d.httpStatus}` : null].filter(Boolean).join(" · ")],
+    ["Attempts", d.attempt],
+    ...(r
+      ? ([
+          ["Checked", `${dateTime(r.checkedAt)} · ${r.actor}`],
+          ["The app's answer", r.result === "applied" ? "It has this result" : r.result === "not_applied" ? "It has nothing from this delivery" : unresolvedText(r.reason)],
+        ] as Array<[string, React.ReactNode]>)
+      : []),
+  ];
+  return (
+    <div className="space-y-3 rounded-lg border border-border p-3">
+      <DeliveryBadge delivery={d} />
+      <dl className="grid gap-x-4 gap-y-1.5 text-sm sm:grid-cols-[8rem_minmax(0,1fr)]">
+        {rows.map(([label, value]) => (
+          <div key={label} className="contents">
+            <dt className="text-xs text-faint">{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
 /** Callback deliveries (separate from the run's own outcome) and tool calls. */
 export function DeliveryPanel({ record, base }: { record: ExecutionRecord; base: string }) {
   const callbacks = callbackEffects(record);
   const tools = record.effects.filter((e) => e.kind === "mcp.tool");
+  const inRun = confirmedDelivery(record);
   return (
     <div className="space-y-5">
       {record.job.status === "succeeded" && callbacks.some((c) => c.status !== "succeeded") ? (
@@ -156,7 +189,8 @@ export function DeliveryPanel({ record, base }: { record: ExecutionRecord; base:
       ) : null}
       <div className="space-y-2">
         <h3 className="text-sm font-semibold">Callbacks</h3>
-        {callbacks.length === 0 ? (
+        <ConfirmedDeliveryDetail record={record} />
+        {callbacks.length === 0 ? inRun ? null : (
           <p className="text-sm text-muted-foreground">
             No callback was recorded for this run (playground runs, suppressed callbacks, or nothing to deliver).
           </p>

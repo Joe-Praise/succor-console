@@ -83,18 +83,32 @@ export const DELIVERY_LABEL: Record<string, string> = {
   dead: "Dead-lettered",
 };
 
+export interface DeliveryState {
+  status: string;
+  error?: string | null;
+  attempt?: number;
+  /** It may have been applied; nothing has settled it. */
+  outcomeUnknown?: boolean;
+  /** The receiving app's later answer, which outranks what the run saw. */
+  reconciled?: "applied" | "not_applied";
+}
+
 /**
  * Label for one delivery effect. A `ready` row that already carries an error is a
  * scheduled RETRY, not a first attempt — the backend models retry as claimed → ready
  * with a future nextAttemptAt.
  */
-export function deliveryLabel(d: { status: string; error?: string | null; attempt?: number }): string {
+export function deliveryLabel(d: DeliveryState): string {
+  if (d.reconciled) return d.reconciled === "applied" ? "Confirmed applied" : "Confirmed not applied";
+  if (d.outcomeUnknown) return "Outcome unknown";
   if (d.status === "ready" && (d.error || (d.attempt ?? 0) > 0)) return "Retry scheduled";
   return DELIVERY_LABEL[d.status] ?? d.status;
 }
 
 /** Tone for one delivery effect (a scheduled retry reads as warning, not info). */
-export function deliveryTone(d: { status: string; error?: string | null; attempt?: number }): Tone {
+export function deliveryTone(d: DeliveryState): Tone {
+  if (d.reconciled) return d.reconciled === "applied" ? "success" : "error";
+  if (d.outcomeUnknown) return "warning";
   if (d.status === "ready" && (d.error || (d.attempt ?? 0) > 0)) return "warning";
   return toneOf(d.status);
 }

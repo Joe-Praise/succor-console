@@ -175,6 +175,22 @@ export function buildTimeline(rec: ExecutionRecord): TimelineEvent[] {
   for (const a of rec.audit) {
     if (!a.ts || a.unreadable) continue;
     const isApproval = a.action ? APPROVAL_ACTIONS.has(a.action) : false;
+    if (a.action === "delivery.reconcile") {
+      const settled = a.outcome === "allowed" && (a.category === "applied" || a.category === "not_applied");
+      drafts.push({
+        key: `audit:${a.id}`,
+        at: a.ts,
+        category: "delivery",
+        title: settled
+          ? a.category === "applied" ? "Delivery confirmed as applied" : "Delivery confirmed as not applied"
+          : a.outcome === "refused" ? "Delivery check got no answer" : "Delivery checked, nothing new settled",
+        detail: a.actor ?? null,
+        tone: settled ? (a.category === "applied" ? "success" : "error") : "warning",
+        ref: { type: "audit", id: a.id },
+        order: order++,
+      });
+      continue;
+    }
     drafts.push({
       key: `audit:${a.id}`,
       at: a.ts,

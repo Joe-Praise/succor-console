@@ -8,8 +8,9 @@ import { useProjectScope } from "@/features/projects/use-project-scope";
 import { useRuns, useOpsSummary } from "@/features/executions/hooks";
 import { useAgentNames } from "@/features/agents/use-agent-names";
 import { runColumns } from "@/features/executions/run-columns";
+import { RUN_RANGES, jobIdFromSearch, runRange } from "@/features/executions/run-filters";
 import { useUrlFilters } from "@/lib/url-filters";
-import { isRangeKey, rangeBounds, type RangeKey } from "@/lib/time-range";
+import { rangeBounds } from "@/lib/time-range";
 import { shortId } from "@/lib/format";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -23,14 +24,14 @@ const FILTER_KEYS = ["status", "agent", "range", "request", "workflow"] as const
 /** Status options map to the API's csv filter; "live" is the worker's own set. */
 const STATUS_OPTIONS = [
   { value: "queued,running", label: "Live (queued + running)" },
+  { value: "queued", label: "Queued" },
+  { value: "running", label: "Running" },
   { value: "pending_approval", label: "Awaiting approval" },
   { value: "succeeded", label: "Succeeded" },
   { value: "dead", label: "Dead-lettered" },
   { value: "rejected", label: "Rejected" },
-  { value: "dead,rejected", label: "All failures" },
+  { value: "dead,rejected", label: "Dead-lettered or rejected" },
 ];
-
-const OBJECT_ID = /^[a-f0-9]{24}$/i;
 
 function LiveStrip({ projectId }: { projectId: string }) {
   const summary = useOpsSummary(projectId);
@@ -59,17 +60,17 @@ function RunsExplorer() {
   const router = useRouter();
   const { values, set, reset, active } = useUrlFilters(FILTER_KEYS);
   const { nameOf, entries } = useAgentNames(projectId);
-  const range: RangeKey = isRangeKey(values.range) ? values.range : "7d";
+  const range = runRange(values);
   // "now" is captured once (and on refresh) so the range — and the query key — is stable.
   const [now, setNow] = useState(() => Date.now());
-  const bounds = rangeBounds(range, now);
+  const from = range === "all" ? undefined : rangeBounds(range, now).from;
 
   const runs = useRuns(projectId, {
     status: values.status || undefined,
     agentType: values.agent || undefined,
     requestId: values.request || undefined,
     workflowId: values.workflow || undefined,
-    from: bounds.from,
+    from,
     limit: 50,
   });
   const rows = runs.data?.pages.flatMap((p) => p.jobs) ?? [];
@@ -96,7 +97,7 @@ function RunsExplorer() {
         }}
         refreshing={runs.isFetching && !runs.isFetchingNextPage}
       >
-        <TimeRangeTabs value={range} onChange={(v) => set({ range: v === "7d" ? null : v })} />
+        <TimeRangeTabs value={range} presets={RUN_RANGES} onChange={(v) => set({ range: v })} />
         <SelectFilter
           label="Status"
           value={values.status}
@@ -113,8 +114,9 @@ function RunsExplorer() {
           value={values.request}
           placeholder="Job ID or request ID"
           onCommit={(v) => {
-            if (OBJECT_ID.test(v)) {
-              router.push(`${base}/runs/${v}`);
+            const jobId = jobIdFromSearch(v, rows.map((r) => r.id));
+            if (jobId) {
+              router.push(`${base}/runs/${jobId}`);
               return;
             }
             set({ request: v });
@@ -145,7 +147,9 @@ function RunsExplorer() {
             title={active > 0 ? "No runs match these filters" : "No runs in this period"}
             description={
               active > 0
-                ? "Widen the time range or clear a filter."
+                ? values.request
+                  ? "Request IDs must match exactly. Check the ID or clear a filter."
+                  : "Widen the time range or clear a filter."
                 : "Call an agent from your backend or the Playground and its run shows up here instantly."
             }
           />

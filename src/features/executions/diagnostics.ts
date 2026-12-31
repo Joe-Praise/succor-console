@@ -1,11 +1,12 @@
 import type { ExecutionRecord, Effect } from "@/types";
 import { TERMINAL_DELIVERY_STATUSES } from "@/lib/status";
+import { confirmedDelivery, diagnoseConfirmed } from "@/features/executions/confirmed-delivery";
 
 /**
  * Turn a run's recorded state into a plain-language diagnosis plus CONSERVATIVE next
  * steps. It never claims an action is safe that the backend doesn't establish as safe:
- * there is no retry/cancel/redeliver endpoint, so it never suggests one exists — a
- * fresh request (new requestId) is a new job, and says so.
+ * there is no retry/cancel/redeliver endpoint, so it never suggests one exists (checking
+ * an uncertain in-run delivery exists, and resends nothing) — a fresh request (new requestId) is a new job, and says so.
  */
 
 export type DiagnosisSeverity = "ok" | "info" | "warning" | "error";
@@ -35,6 +36,7 @@ export function primaryDelivery(rec: ExecutionRecord): Effect | null {
 export function diagnose(rec: ExecutionRecord): Diagnosis {
   const { job } = rec;
   const delivery = primaryDelivery(rec);
+  const confirmed = confirmedDelivery(rec);
 
   if ((job.status === "queued" || job.status === "running") && job.reviewedAt) {
     // Approve flips the job back to the durable queue (attempt reset to 0) so the
@@ -85,6 +87,10 @@ export function diagnose(rec: ExecutionRecord): Diagnosis {
     };
   }
 
+  // The run reached its own delivery, so the generic "nothing was delivered" below would be
+  // unproven at best, and false when the app confirmed it.
+  if (job.status === "dead" && confirmed) return diagnoseConfirmed(confirmed);
+
   if (job.status === "dead") {
     const run = job.runStatus;
     if (run === "validation_failed") {
@@ -124,6 +130,16 @@ export function diagnose(rec: ExecutionRecord): Diagnosis {
   }
 
   // job.status === "succeeded" — now the delivery layer decides the story.
+  if (confirmed?.outcome === "persisted") {
+    return {
+      severity: "ok",
+      layer: "delivery",
+      title: "Run succeeded and was delivered",
+      explanation: "The receiving app confirmed it stored this result.",
+      nextSteps: [],
+    };
+  }
+
   if (!delivery) {
     return {
       severity: "ok",
