@@ -3,8 +3,8 @@ import type { Diagnosis } from "@/features/executions/diagnostics";
 
 /**
  * Some agents (quiz-generator) deliver INSIDE the run, and the job succeeds only when the
- * receiving app confirms it stored the result. Such a delivery has no effect row: what the
- * run saw is on `job.delivery`, and what the app said later is on `job.deliveryReconciliation`.
+ * receiving app confirms it stored the result. What the run saw is on `job.delivery`, and
+ * what the app said later is on `job.deliveryReconciliation`.
  */
 export interface ConfirmedDelivery {
   effectKey: string;
@@ -84,6 +84,15 @@ export function diagnoseConfirmed(d: ConfirmedDelivery): Diagnosis {
       title: "Not delivered — confirmed with the receiving app",
       explanation: "The receiving app has nothing stored from this delivery.",
       nextSteps: ["If you still need the result, generate it again. That starts a new job, billed separately."],
+    };
+  }
+  if (d.status === "succeeded") {
+    return {
+      severity: "warning",
+      layer: "run",
+      title: "Delivered, but the run failed afterwards",
+      explanation: "The receiving app confirmed it stored this result. The run then failed before it could finish.",
+      nextSteps: ["Don't generate it again just because of this error: that would replace the stored result and be billed again."],
     };
   }
   if (d.outcomeUnknown) {

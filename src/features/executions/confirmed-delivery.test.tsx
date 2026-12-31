@@ -41,6 +41,7 @@ describe("a delivery made inside the run", () => {
     ["refused after a 5xx", quiz({ outcome: "rejected", httpStatus: 404, attempts: 2, mayHaveApplied: true }), "Delivery outcome unknown", "Outcome unknown", "waiting", true],
     ["refused", quiz({ outcome: "rejected", httpStatus: 404, attempts: 1 }), "The receiving app refused the result", "Failed (not retried)", "failed", false],
     ["never sent", quiz({ outcome: "failed", reason: "not_sent", attempts: 3 }), "The result was not delivered", "Dead-lettered", "failed", false],
+    ["stored, then the run failed", quiz({ outcome: "persisted", httpStatus: 200, attempts: 1 }), "Delivered, but the run failed afterwards", "Delivered", "done", false],
     ["stored", quiz({ outcome: "persisted", httpStatus: 200, attempts: 1 }, undefined, "succeeded"), "Run succeeded and was delivered", "Delivered", "done", false],
   ])("%s", (_label, rec, title, label, station, checkable) => {
     const d = confirmedDelivery(rec)!;

@@ -87,9 +87,9 @@ export function diagnose(rec: ExecutionRecord): Diagnosis {
     };
   }
 
-  // Delivered inside the run: a dead job here means the DELIVERY wasn't confirmed, so the
-  // generic "nothing was delivered" below would be false.
-  if (job.status === "dead" && confirmed && confirmed.outcome !== "persisted") return diagnoseConfirmed(confirmed);
+  // The run reached its own delivery, so the generic "nothing was delivered" below would be
+  // unproven at best, and false when the app confirmed it.
+  if (job.status === "dead" && confirmed) return diagnoseConfirmed(confirmed);
 
   if (job.status === "dead") {
     const run = job.runStatus;
