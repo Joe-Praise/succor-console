@@ -10,6 +10,8 @@ import { useExecution, isExecutionLive } from "@/features/executions/hooks";
 import { buildTimeline } from "@/features/executions/timeline";
 import { buildRunStations } from "@/features/executions/run-flow";
 import { diagnose, primaryDelivery } from "@/features/executions/diagnostics";
+import { confirmedDelivery } from "@/features/executions/confirmed-delivery";
+import { CheckDelivery } from "@/features/executions/check-delivery";
 import { EventList, EventWaterfall, EventInspector } from "@/features/executions/event-views";
 import {
   OutputPanel,
@@ -59,7 +61,8 @@ function RunDetail() {
 
   const live = isExecutionLive(record);
   const diagnosis = diagnose(record);
-  const delivery = primaryDelivery(record);
+  const confirmed = confirmedDelivery(record);
+  const delivery = confirmed ?? primaryDelivery(record);
   const cost = record.usage.reduce((s, r) => s + (r.estimatedCostUsd ?? 0), 0);
   const billed = record.usage.reduce((s, r) => s + (r.billedUsd ?? 0), 0);
   const tok = record.usage.reduce(
@@ -128,7 +131,15 @@ function RunDetail() {
         ]}
       />
 
-      <Callout tone={SEVERITY_TONE[diagnosis.severity]} title={diagnosis.title}>
+      <Callout
+        tone={SEVERITY_TONE[diagnosis.severity]}
+        title={diagnosis.title}
+        action={
+          confirmed?.checkable ? (
+            <CheckDelivery projectId={projectId} jobId={job.id} delivery={confirmed} canCheck={canDecide} />
+          ) : undefined
+        }
+      >
         <p>{diagnosis.explanation}</p>
         {diagnosis.nextSteps.length ? (
           <ul className="mt-1.5 list-disc space-y-0.5 pl-4">

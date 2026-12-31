@@ -1,5 +1,6 @@
 import type { ExecutionRecord } from "@/types";
 import { primaryDelivery } from "@/features/executions/diagnostics";
+import { confirmedDelivery } from "@/features/executions/confirmed-delivery";
 import { deliveryLabel } from "@/lib/status";
 import type { StationState } from "@/components/ops/station-line";
 
@@ -42,13 +43,15 @@ export function buildRunStations(record: ExecutionRecord): RunStation[] {
     (latest, c) => (c.completedAt && (!latest?.completedAt || c.completedAt > latest.completedAt) ? c : latest),
     null,
   );
+  // An in-run delivery starts only once the output is ready, so its failure isn't the work's.
+  const confirmed = confirmedDelivery(record);
   const stepWord = `${steps} step${steps === 1 ? "" : "s"}`;
   const worked: Pick<RunStation, "state" | "detail"> =
     job.status === "queued"
       ? { state: job.attempt > 0 ? "waiting" : "pending", detail: job.attempt > 0 ? `Waiting to retry, attempt ${job.attempt} of ${job.maxAttempts}` : "Waiting for a worker" }
       : job.status === "running"
         ? { state: "active", detail: steps ? `${stepWord} saved, attempt ${job.attempt} of ${job.maxAttempts}` : `Attempt ${job.attempt} of ${job.maxAttempts}` }
-        : job.status === "dead"
+        : job.status === "dead" && !confirmed
           ? { state: "failed", detail: `Dead-lettered after ${job.attempt} attempt${job.attempt === 1 ? "" : "s"}` }
           : { state: "done", detail: steps ? `${stepWord} saved` : "Finished" };
   stations.push({
@@ -79,7 +82,17 @@ export function buildRunStations(record: ExecutionRecord): RunStation[] {
 
   const delivery = primaryDelivery(record);
   let delivered: Pick<RunStation, "state" | "detail" | "at">;
-  if (!delivery) {
+  if (confirmed) {
+    delivered = {
+      state: confirmed.reconciled === "applied" || confirmed.status === "succeeded"
+        ? "done"
+        : confirmed.outcomeUnknown
+          ? "waiting"
+          : confirmed.status === "cancelled" ? "skipped" : "failed",
+      detail: deliveryLabel(confirmed),
+      at: checkpoints.find((c) => c.name === `delivery:${confirmed.effectKey}`)?.completedAt ?? null,
+    };
+  } else if (!delivery) {
     const noneExpected = job.status === "dead" || job.status === "rejected";
     delivered = { state: noneExpected ? "skipped" : "pending", detail: noneExpected ? "Nothing to deliver" : "Not started", at: null };
   } else {
@@ -115,7 +128,9 @@ export function buildRunStations(record: ExecutionRecord): RunStation[] {
     key: "delivered",
     label: "Delivered",
     ...delivered,
-    eventKey: effect ? `effect:${effect.id}:created` : null,
+    eventKey: confirmed
+      ? delivered.at ? `checkpoint:delivery:${confirmed.effectKey}` : null
+      : effect ? `effect:${effect.id}:created` : null,
   });
 
   return stations;

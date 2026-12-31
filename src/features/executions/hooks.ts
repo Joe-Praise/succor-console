@@ -1,6 +1,6 @@
 "use client";
 
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import * as execApi from "@/api/executions";
 import { ApiError } from "@/api/client";
@@ -76,6 +76,20 @@ export function useExecution(projectId: string, jobId: string | null) {
       if (PARKED_JOB_STATUSES.has(rec.job.status)) return 15_000;
       return false;
     },
+  });
+}
+
+export function useReconcileDelivery(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ jobId, effectKey }: { jobId: string; effectKey: string }) =>
+      execApi.reconcileDelivery(projectId, jobId, effectKey),
+    // A failed check is audited too, so refresh either way.
+    onSettled: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: ["projects", projectId, "executions"] }),
+        qc.invalidateQueries({ queryKey: ["projects", projectId, "audit"] }),
+      ]),
   });
 }
 

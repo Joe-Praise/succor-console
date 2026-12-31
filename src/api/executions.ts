@@ -10,6 +10,7 @@ import {
   CallbackDeliverySchema,
   AuditEventSchema,
   OpsSummarySchema,
+  ReconcileResponseSchema,
 } from "@/types";
 
 // ---------------------------------------------------------------------------
@@ -45,6 +46,15 @@ export function getExecution(projectId: string, jobId: string) {
   return bff(`/api/bff/portal/projects/${projectId}/jobs/${encodeURIComponent(jobId)}`, {
     schema: ExecutionRecordSchema,
   });
+}
+
+/** Ask the receiving app whether an uncertain delivery was applied, and record the answer.
+ *  Project admin. Nothing is resent (agent-service routes/delivery-reconcile.ts). */
+export function reconcileDelivery(projectId: string, jobId: string, effectKey: string) {
+  return bff(
+    `/api/bff/portal/projects/${projectId}/jobs/${encodeURIComponent(jobId)}/deliveries/${encodeURIComponent(effectKey)}/reconcile`,
+    { method: "POST", schema: ReconcileResponseSchema },
+  );
 }
 
 export function getCheckpointOutput(projectId: string, jobId: string, name: string) {

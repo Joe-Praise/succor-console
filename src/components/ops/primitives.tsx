@@ -18,7 +18,7 @@ import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
 import { shortId } from "@/lib/format";
-import { deliveryLabel, deliveryTone, TONE_BG, type Tone } from "@/lib/status";
+import { deliveryLabel, deliveryTone, TONE_BG, type DeliveryState, type Tone } from "@/lib/status";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AnyStatusBadge } from "@/components/ui/status-badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -235,7 +235,7 @@ export function StatusTriplet({
 }: {
   jobStatus: string;
   runStatus: string | null;
-  delivery: { status: string; error?: string | null; attempt?: number } | null;
+  delivery: DeliveryState | null;
   className?: string;
 }) {
   return (
@@ -273,7 +273,7 @@ export function DeliveryBadge({
   delivery,
   className,
 }: {
-  delivery: { status: string; error?: string | null; attempt?: number };
+  delivery: DeliveryState;
   className?: string;
 }) {
   const tone = deliveryTone(delivery);
